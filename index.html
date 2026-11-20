@@ -50,6 +50,11 @@
   .reco { text-align:center; font-size:20px; font-weight:bold; padding:12px; border-radius:10px; background:#fff; border:2px solid var(--azul); margin-top:8px; }
   .modal { position:fixed; inset:0; background:#0008; display:none; align-items:center; justify-content:center; padding:16px; }
   .modal .caja { background:#fff; border-radius:12px; padding:18px; max-width:480px; width:100%; max-height:92vh; overflow-y:auto; }
+  .cuenta { font-size:44px; font-weight:bold; text-align:center; margin:6px 0; }
+  .cuenta small { font-size:18px; color:var(--gris); font-weight:normal; }
+  .tres { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:6px; }
+  .tres .num b { font-size:24px; }
+  .lista { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:8px 10px; margin-top:8px; font-size:15px; line-height:1.5; word-break:break-word; }
   .chico { font-size:13px; color:var(--gris); text-align:center; margin-top:16px; }
 </style>
 </head>
@@ -77,6 +82,7 @@
       <button class="btn ambar" onclick="elegirModo('T1')">INSEMINAR<br><small>(foto antes de IA)</small></button>
     </div>
     <button class="btn blanco" onclick="iniciarAlta(null)">ALTA DE CARAVANA ELECTRÓNICA<br><small>(vaquillonas con EID nuevo)</small></button>
+    <button class="btn azul" onclick="iniciarConteo()">CONTEO DE VACAS POR CORRAL<br><small>(físico contra DC305)</small></button>
     <div id="msgMenu" class="msg"></div>
   </div>
 
@@ -173,6 +179,59 @@
     <div id="msgServ" class="msg"></div>
   </div>
 
+  <!-- CONTEO 1: elegir corral -->
+  <div id="pConteo1" class="pant">
+    <div class="modo T0">CONTEO DE VACAS</div>
+    <div id="cRetomar" style="display:none">
+      <div id="cRetomarTxt" class="linea ambar"></div>
+      <button class="btn ambar" onclick="retomarConteo()">SEGUIR ESE CONTEO</button>
+      <button class="btn blanco" onclick="descartarConteo()">Descartarlo</button>
+    </div>
+    <label for="cCorral">¿Qué corral vas a contar?</label>
+    <select id="cCorral"></select>
+    <div id="cPadronInfo" class="chico" style="text-align:left"></div>
+    <button class="btn" onclick="empezarConteo()">EMPEZAR A CONTAR</button>
+    <button class="btn blanco" onclick="volverMenu()">Volver al menú</button>
+    <div id="msgConteo1" class="msg"></div>
+  </div>
+
+  <!-- CONTEO 2: leyendo -->
+  <div id="pConteo2" class="pant">
+    <div id="cTitulo" class="modo T0"></div>
+    <div class="cuenta"><span id="cFisico">0</span> <small>de <span id="cDc">0</span> en DC305</small></div>
+    <div class="tres">
+      <div class="num"><b id="cOk">0</b><small>✅ de este corral</small></div>
+      <div class="num"><b id="cOtro">0</b><small>⚠️ de otro corral</small></div>
+      <div class="num"><b id="cSin">0</b><small>❓ EID sin dueño</small></div>
+    </div>
+    <div id="cUltima" class="linea neutro">Leé las vacas con el bastón</div>
+    <div id="cAlta" style="display:none">
+      <label for="cAlta1">Caravana visual de esta vaca</label>
+      <input id="cAlta1" type="tel" inputmode="numeric" maxlength="6" autocomplete="off">
+      <label for="cAlta2">Escribila otra vez</label>
+      <input id="cAlta2" type="tel" inputmode="numeric" maxlength="6" autocomplete="off">
+      <button class="btn" onclick="altaEnConteo(false)">DAR DE ALTA</button>
+      <button id="cAltaSi" class="btn rojo" style="display:none" onclick="altaEnConteo(true)">SÍ, LE CAMBIARON LA CARAVANA</button>
+      <button class="btn blanco" onclick="cerrarAltaConteo()">No, seguir contando</button>
+    </div>
+    <div id="cBotonAlta" style="display:none"><button class="btn ambar" onclick="abrirAltaConteo()">❓ DAR DE ALTA ESTE EID</button></div>
+    <details style="margin-top:10px"><summary style="font-weight:bold">No lee el botón: escribir la caravana</summary>
+      <input id="cManual" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" style="margin-top:8px">
+      <button class="btn blanco" onclick="conteoManual()">Sumar caravana escrita</button>
+    </details>
+    <div id="cUltimas" class="lista"></div>
+    <button class="btn rojo" onclick="cerrarConteo()">CERRAR CONTEO</button>
+    <div id="msgConteo2" class="msg"></div>
+  </div>
+
+  <!-- CONTEO 3: cierre -->
+  <div id="pConteo3" class="pant">
+    <div id="c3Titulo" class="modo T0"></div>
+    <div id="c3Cuerpo"></div>
+    <button class="btn" onclick="iniciarConteo()">Contar otro corral</button>
+    <button class="btn blanco" onclick="volverMenu()">Volver al menú</button>
+  </div>
+
   <div class="chico" id="version"></div>
 </main>
 
@@ -186,7 +245,7 @@
 /* ===================== CONFIGURACION ===================== */
 // URL de la app de Servicios (la misma /exec que usan los inseminadores)
 var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_gPN5fw8x-tn76TIoNFGR1KQK12u8VOcJ-qqVB71GnDvt8bI92bSVGplEJuPjsiQMzA/exec';
-var VERSION = 'pintura v2.6 12/11/2026 (color definido por la foto de pintado)';
+var VERSION = 'pintura v2.7 20/11/2026 (+ CONTEO de vacas por corral)';
 var SPP = '00001101-0000-1000-8000-00805f9b34fb';   // perfil serie Bluetooth del baston
 var DOBLE_LECTURA_MS = 10000;                         // misma caravana dentro de 10 s = 1 lectura
 
@@ -315,6 +374,7 @@ function lecturaEID(eid) {
   if (eid === ultimaLectura.eid && ahora - ultimaLectura.t < DOBLE_LECTURA_MS) return;   // doble lectura
   ultimaLectura = { eid: eid, t: ahora };
   if (navigator.vibrate) navigator.vibrate(120);
+  if ($('pConteo2').style.display === 'block') { conteoLectura(eid, 'BASTON'); return; }
   if ($('pAlta').style.display === 'block') {
     if (ALTA && ALTA.id && !ALTA.hecha) { ALTA.eid = eid; guardarAlta(false); }
     else msg($('msgAlta'), 'Leíste ' + eid + ': primero escribí y validá la caravana visual.', 'err');
@@ -928,6 +988,140 @@ async function guardarServicio(confirmar) {
   } catch (e) { $('btnServ').disabled = false; msg($('msgServ'), 'NO SE GUARDÓ (sin señal o error: ' + e.message + ')', 'err'); }
 }
 function cerrarModal() { $('modal').style.display = 'none'; }
+
+/* ===================== CONTEO DE VACAS POR CORRAL ===================== */
+var PADRON = null;   // {porEid:{eid:id}, porId:{id:{eid,corr}}, corrales:[{c,n}]}
+var CONTEO = null;   // {corral, dc, inicio, lecturas:[{eid,id,t,via,res,corrDc}], altas}
+function horaTxt() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2); }
+function guardarConteoLS() { grabarLS('conteo_pintura', CONTEO ? JSON.stringify(CONTEO) : ''); }
+
+async function iniciarConteo() {
+  irA('pConteo1'); limpiar($('msgConteo1'));
+  var guardado = leerLS('conteo_pintura');
+  if (guardado) {
+    try { var g = JSON.parse(guardado); $('cRetomarTxt').textContent = 'Hay un conteo sin cerrar: corral ' + g.corral + ', ' + g.lecturas.length + ' lecturas (empezado ' + g.inicio + ').'; $('cRetomar').style.display = 'block'; }
+    catch (e) { grabarLS('conteo_pintura', ''); $('cRetomar').style.display = 'none'; }
+  } else $('cRetomar').style.display = 'none';
+  msg($('msgConteo1'), 'Bajando el padrón de DC305...', 'info');
+  try {
+    var r = await api('conteoPadron');
+    if (!r.ok) { msg($('msgConteo1'), r.msg, 'err'); return; }
+    PADRON = { porEid: {}, porId: {}, corrales: r.corrales };
+    r.padron.forEach(function (x) { PADRON.porId[x[0]] = { eid: x[1], corr: x[2] }; if (x[1]) PADRON.porEid[x[1]] = x[0]; });
+    $('cCorral').innerHTML = '<option value="">— elegir —</option>' + r.corrales.map(function (c) { return '<option value="' + c.c + '">Corral ' + c.c + ' (' + c.n + ' en DC305)</option>'; }).join('');
+    $('cPadronInfo').textContent = 'Padrón: ' + r.padron.length + ' animales' + (r.actualizado ? ' · actualizado ' + r.actualizado : '');
+    limpiar($('msgConteo1'));
+  } catch (e) { msg($('msgConteo1'), 'Sin conexión: ' + e.message + '. Hace falta señal para bajar el padrón.', 'err'); }
+}
+function empezarConteo() {
+  var c = $('cCorral').value;
+  if (!c) { msg($('msgConteo1'), 'Elegí el corral', 'err'); return; }
+  if (leerLS('conteo_pintura') && !confirm('Hay un conteo sin cerrar. ¿Descartarlo y empezar otro?')) return;
+  var dc = (PADRON.corrales.filter(function (x) { return x.c === c; })[0] || {}).n || 0;
+  CONTEO = { corral: c, dc: dc, inicio: new Date().toLocaleString('es-AR'), lecturas: [], altas: 0 };
+  guardarConteoLS(); mostrarConteo();
+}
+function retomarConteo() {
+  try { CONTEO = JSON.parse(leerLS('conteo_pintura')); } catch (e) { CONTEO = null; }
+  if (!CONTEO) return;
+  if (!PADRON) { msg($('msgConteo1'), 'Esperá a que baje el padrón y tocá de nuevo', 'err'); return; }
+  CONTEO.lecturas.forEach(function (l) { clasificar(l); });
+  mostrarConteo();
+}
+function descartarConteo() { if (!confirm('¿Seguro? Se pierden las lecturas de ese conteo.')) return; CONTEO = null; guardarConteoLS(); $('cRetomar').style.display = 'none'; }
+function clasificar(l) {
+  var id = l.id || (l.eid ? PADRON.porEid[l.eid] : '') || '';
+  l.idVaca = id;
+  l.corrDc = id && PADRON.porId[id] ? PADRON.porId[id].corr : '';
+  l.res = !id ? 'SIN' : (l.corrDc === CONTEO.corral ? 'OK' : 'OTRO');
+}
+function mostrarConteo() {
+  irA('pConteo2'); limpiar($('msgConteo2'));
+  $('cTitulo').textContent = 'CONTANDO CORRAL ' + CONTEO.corral;
+  if (!puerto) msg($('msgConteo2'), 'El bastón no está conectado: volvé al menú y tocá Conectar (o escribí las caravanas).', 'err');
+  pintarConteo();
+}
+function pintarConteo() {
+  var ok = 0, otro = 0, sin = 0;
+  CONTEO.lecturas.forEach(function (l) { if (l.res === 'OK') ok++; else if (l.res === 'OTRO') otro++; else sin++; });
+  $('cFisico').textContent = CONTEO.lecturas.length; $('cDc').textContent = CONTEO.dc;
+  $('cOk').textContent = ok; $('cOtro').textContent = otro; $('cSin').textContent = sin;
+  $('cUltimas').innerHTML = CONTEO.lecturas.slice(-8).reverse().map(function (l) {
+    var t = l.res === 'OK' ? '✅ ' + l.idVaca : (l.res === 'OTRO' ? '⚠️ ' + l.idVaca + ' (DC305: ' + (l.corrDc ? 'corral ' + l.corrDc : 'no activa') + ')' : '❓ EID ' + l.eid);
+    return l.t + ' · ' + t;
+  }).join('<br>') || 'Todavía no hay lecturas';
+}
+function conteoLectura(eid, via) {
+  if (CONTEO.lecturas.some(function (l) { return l.eid === eid; })) { $('cUltima').className = 'linea neutro'; $('cUltima').textContent = 'Ya contada: ' + (PADRON.porEid[eid] || eid); return; }
+  var l = { eid: eid, id: '', t: horaTxt(), via: via };
+  clasificar(l);
+  if (l.idVaca && CONTEO.lecturas.some(function (x) { return x.idVaca === l.idVaca; })) { $('cUltima').className = 'linea neutro'; $('cUltima').textContent = 'Ya contada: ' + l.idVaca; return; }
+  CONTEO.lecturas.push(l); guardarConteoLS();
+  avisarLectura(l); pintarConteo();
+}
+function avisarLectura(l) {
+  cerrarAltaConteo();
+  if (l.res === 'OK') { $('cUltima').className = 'linea ok'; $('cUltima').textContent = '✅ ' + l.idVaca + ' — de este corral'; $('cBotonAlta').style.display = 'none'; }
+  else if (l.res === 'OTRO') { $('cUltima').className = 'linea ambar'; $('cUltima').textContent = '⚠️ ' + l.idVaca + ' — DC305 la tiene en ' + (l.corrDc ? 'el corral ' + l.corrDc : 'ningún corral (no activa)'); $('cBotonAlta').style.display = 'none'; if (navigator.vibrate) navigator.vibrate([120, 80, 120]); }
+  else { $('cUltima').className = 'linea alerta'; $('cUltima').textContent = '❓ EID ' + l.eid + ' sin dueño en DC305'; $('cBotonAlta').style.display = 'block'; CONTEO.altaEid = l.eid; if (navigator.vibrate) navigator.vibrate([300]); }
+}
+function conteoManual() {
+  var id = $('cManual').value.trim();
+  if (!/^\d{1,6}$/.test(id)) { msg($('msgConteo2'), 'Caravana no válida', 'err'); return; }
+  if (!PADRON.porId[id]) { msg($('msgConteo2'), 'La caravana ' + id + ' no está activa en DC305. Revisala.', 'err'); return; }
+  if (CONTEO.lecturas.some(function (x) { return x.idVaca === id; })) { msg($('msgConteo2'), 'La ' + id + ' ya está contada', 'info'); return; }
+  var l = { eid: '', id: id, t: horaTxt(), via: 'MANUAL' };
+  clasificar(l); CONTEO.lecturas.push(l); guardarConteoLS();
+  $('cManual').value = ''; limpiar($('msgConteo2')); avisarLectura(l); pintarConteo();
+}
+function abrirAltaConteo() { $('cAlta').style.display = 'block'; $('cBotonAlta').style.display = 'none'; $('cAltaSi').style.display = 'none'; $('cAlta1').value = ''; $('cAlta2').value = ''; $('cAlta1').focus(); }
+function cerrarAltaConteo() { $('cAlta').style.display = 'none'; }
+async function altaEnConteo(confirmar) {
+  var a = $('cAlta1').value.trim(), b = $('cAlta2').value.trim(), eid = CONTEO.altaEid;
+  if (!eid) return;
+  if (!/^\d{1,6}$/.test(a) || a !== b) { msg($('msgConteo2'), 'Las dos caravanas no coinciden', 'err'); return; }
+  if (!PADRON.porId[a]) { msg($('msgConteo2'), 'La caravana ' + a + ' no está activa en DC305', 'err'); return; }
+  msg($('msgConteo2'), 'Guardando el alta...', 'info');
+  try {
+    var r = await api('altaEID', { id: a, eid: eid, confirmar: confirmar });
+    if (r.confirmar) { msg($('msgConteo2'), r.msg, 'err'); $('cAltaSi').style.display = 'block'; return; }
+    if (!r.ok) { msg($('msgConteo2'), 'NO SE GUARDÓ: ' + r.msg, 'err'); return; }
+    PADRON.porEid[eid] = a; PADRON.porId[a].eid = eid;
+    if (!r.yaEstaba) CONTEO.altas++;
+    var l = CONTEO.lecturas.filter(function (x) { return x.eid === eid; })[0];
+    if (l) {
+      if (CONTEO.lecturas.some(function (x) { return x !== l && x.idVaca === a; })) { CONTEO.lecturas.splice(CONTEO.lecturas.indexOf(l), 1); }
+      else clasificar(l);
+    }
+    guardarConteoLS(); msg($('msgConteo2'), 'ALTA OK: ' + a + ' ↔ ' + eid, 'ok');
+    if (l) avisarLectura(l); cerrarAltaConteo(); $('cBotonAlta').style.display = 'none'; pintarConteo();
+  } catch (e) { msg($('msgConteo2'), 'Sin señal: ' + e.message + '. Probá de nuevo.', 'err'); }
+}
+async function cerrarConteo() {
+  if (!CONTEO.lecturas.length) { msg($('msgConteo2'), 'No hay lecturas todavía', 'err'); return; }
+  if (!confirm('¿Cerrar el conteo del corral ' + CONTEO.corral + ' con ' + CONTEO.lecturas.length + ' vacas contadas?')) return;
+  msg($('msgConteo2'), 'Cerrando y comparando con DC305...', 'info');
+  try {
+    var r = await api('conteoCerrar', { corral: CONTEO.corral, inicio: CONTEO.inicio, altas: CONTEO.altas, version: VERSION,
+      lecturas: CONTEO.lecturas.map(function (l) { return { eid: l.eid, id: l.via === 'MANUAL' ? l.id : '', t: l.t, via: l.via }; }) });
+    if (!r.ok) { msg($('msgConteo2'), 'NO SE CERRÓ: ' + r.msg, 'err'); return; }
+    CONTEO = null; guardarConteoLS();
+    var dif = r.diferencia, col = dif === 0 ? 'ok' : 'alerta';
+    $('c3Titulo').textContent = 'CONTEO CERRADO — CORRAL ' + r.corral;
+    $('c3Cuerpo').innerHTML =
+      '<div class="numeros"><div class="num"><b>' + r.fisico + '</b><small>contadas</small></div><div class="num"><b>' + r.dc305 + '</b><small>en DC305</small></div></div>' +
+      '<div class="linea ' + col + '" style="font-size:22px;text-align:center;font-weight:bold">DIFERENCIA: ' + (dif > 0 ? '+' : '') + dif + '</div>' +
+      '<div class="linea ok">✅ De este corral: ' + r.okCorral + '</div>' +
+      '<div class="linea alerta">❌ Faltan (DC305 las tiene acá y no se contaron): ' + r.faltan.length + '</div>' +
+      (r.faltan.length ? '<div class="lista">' + r.faltan.join(' · ') + '</div>' : '') +
+      '<div class="linea ambar">⚠️ De otro corral según DC305: ' + r.otro.length + '</div>' +
+      (r.otro.length ? '<div class="lista">' + r.otro.join(' · ') + '</div>' : '') +
+      '<div class="linea neutro">❓ EID sin dueño en DC305: ' + r.sinDueno + (r.aMano ? ' · escritas a mano: ' + r.aMano : '') + '</div>' +
+      (r.sinDueno ? '<div class="chico" style="text-align:left">Las ❓ suman al físico pero no se sabe qué vaca son: hasta darles el alta, pueden figurar también como "faltan".</div>' : '') +
+      '<div class="chico">Guardado: ' + r.id_conteo + '</div>';
+    irA('pConteo3');
+  } catch (e) { msg($('msgConteo2'), 'Sin señal: ' + e.message + '. Las lecturas quedan guardadas en el celular: probá cerrar de nuevo con señal.', 'err'); }
+}
 </script>
 </body>
 </html>
