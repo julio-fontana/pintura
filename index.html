@@ -174,8 +174,12 @@
     <div id="sCaravana" class="caravana" style="font-size:36px"></div>
     <label for="toro">Toro</label><select id="toro" onchange="filtrarCodigos()"></select>
     <label for="codigo">Código de servicio</label><select id="codigo"></select>
+    <div id="bloqueToro2" style="display:none">
+      <div class="msg info" style="display:block">REVISÁ EL TORO EN LA PAJUELA y elegilo otra vez</div>
+      <label for="toro2">Toro (segunda vez)</label><select id="toro2" onchange="chequearToros()"></select>
+    </div>
     <button id="btnServ" class="btn" onclick="guardarServicio(false)">GUARDAR SERVICIO</button>
-    <button class="btn blanco" onclick="irA('pResultado')">Volver</button>
+    <button class="btn blanco" onclick="volverDeServicio()">Volver</button>
     <div id="msgServ" class="msg"></div>
   </div>
 
@@ -245,7 +249,7 @@
 /* ===================== CONFIGURACION ===================== */
 // URL de la app de Servicios (la misma /exec que usan los inseminadores)
 var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_gPN5fw8x-tn76TIoNFGR1KQK12u8VOcJ-qqVB71GnDvt8bI92bSVGplEJuPjsiQMzA/exec';
-var VERSION = 'pintura v2.7 20/11/2026 (+ CONTEO de vacas por corral)';
+var VERSION = 'pintura v2.8 02/12/2026 (doble elección del toro)';
 var SPP = '00001101-0000-1000-8000-00805f9b34fb';   // perfil serie Bluetooth del baston
 var DOBLE_LECTURA_MS = 10000;                         // misma caravana dentro de 10 s = 1 lectura
 
@@ -907,7 +911,7 @@ function mostrarResultado() {
   selectorColor(C, a);
   if (CFG.modo === 'RECOLECCION') linea('MODO REGISTRO: inseminá según el listado de siembra. El score solo se anota para calibrarlo.', 'ambar');
   linea('Score PROVISORIO, a calibrar con los tactos.', 'neutro');
-  boton('INSEMINAR → cargar servicio', '', function () { $('sCaravana').textContent = VACA.id; limpiar($('msgServ')); irA('pServicio'); });
+  boton('INSEMINAR → cargar servicio', '', function () { $('sCaravana').textContent = VACA.id; limpiar($('msgServ')); reiniciarToro2(); irA('pServicio'); });
   boton('ESPERAR (otra foto en la próxima ronda)', 'ambar', function () { guardarFoto('ESPERAR'); });
   boton('NO INSEMINAR', 'rojo', function () { guardarFoto('NO_INSEMINAR'); });
   boton('Corregir recuadro', 'blanco', function () { irA('pFoto'); dibujar(); });
@@ -972,14 +976,45 @@ function filtrarCodigos() {
     var o = document.createElement('option'); o.value = c.c; o.textContent = c.t; s.appendChild(o); });
   s.value = previo; if (s.value !== previo) s.value = '';
 }
+/* ---- doble eleccion del toro (igual que la app de servicios v3) ----
+   1er GUARDAR: se esconde el primer toro y aparece un segundo desplegable vacio.
+   Solo se guarda si los dos toros coinciden. El servidor tambien lo exige. */
+function nombreToro(k) { var t = (U.toros || []).filter(function (x) { return x.k === k; })[0]; return t ? t.n : k; }
+function reiniciarToro2() {
+  $('bloqueToro2').style.display = 'none';
+  $('toro').disabled = false; $('codigo').disabled = false; $('toro').style.display = ''; document.querySelector('label[for=toro]').style.display = '';
+  $('btnServ').disabled = false; $('btnServ').textContent = 'GUARDAR SERVICIO';
+}
+function volverDeServicio() { reiniciarToro2(); irA('pResultado'); }
+function pedirToro2() {
+  var s = $('toro2'); s.innerHTML = '<option value="">-- elegí el toro otra vez --</option>';
+  U.toros.forEach(function (t) { var o = document.createElement('option'); o.value = t.k; o.textContent = t.n; s.appendChild(o); });
+  $('toro').style.display = 'none'; document.querySelector('label[for=toro]').style.display = 'none'; $('codigo').disabled = true;
+  $('bloqueToro2').style.display = 'block';
+  $('btnServ').textContent = 'CONFIRMAR Y GUARDAR'; $('btnServ').disabled = true;
+  limpiar($('msgServ'));
+}
+function chequearToros() {
+  var t1 = $('toro').value, t2 = $('toro2').value;
+  if (!t2) { $('btnServ').disabled = true; limpiar($('msgServ')); return; }
+  if (t1 !== t2) {
+    $('btnServ').disabled = true;
+    msg($('msgServ'), 'LOS TOROS NO COINCIDEN:\nprimera vez: ' + nombreToro(t1) + '\nsegunda vez: ' + nombreToro(t2) + '\nRevisá la pajuela. Si te equivocaste la primera vez, tocá Volver y empezá de nuevo.', 'err');
+    return;
+  }
+  $('btnServ').disabled = false; msg($('msgServ'), 'Toros coinciden: ' + nombreToro(t1), 'ok');
+}
 async function guardarServicio(confirmar) {
   cerrarModal();
   if (VACA.idServicio) { await guardarFoto('INSEMINAR', VACA.idServicio); return; }   // servicio ya guardado: solo falta la foto
   var toro = $('toro').value, codigo = $('codigo').value;
   if (!toro || !codigo) { msg($('msgServ'), 'Falta el toro o el código', 'err'); return; }
+  if ($('bloqueToro2').style.display !== 'block') { pedirToro2(); return; }           // primer toque: pedir el toro otra vez
+  var toro2 = $('toro2').value;
+  if (toro2 !== toro) { chequearToros(); return; }
   $('btnServ').disabled = true; msg($('msgServ'), 'Guardando el servicio...', 'info');
   try {
-    var r = await api('servicio', { id: VACA.id, toro: toro, codigo: codigo, confirmar: confirmar });
+    var r = await api('servicio', { id: VACA.id, toro: toro, toroConfirmado: toro2, codigo: codigo, confirmar: confirmar });
     $('btnServ').disabled = false;
     if (r.confirmar) { $('mTexto').innerHTML = '<b>Revisá antes de guardar:</b><ul>' + r.avisos.map(function (x) { return '<li>' + x.replace(/</g, '&lt;') + '</li>'; }).join('') + '</ul>'; $('modal').style.display = 'flex'; limpiar($('msgServ')); return; }
     if (!r.ok) { msg($('msgServ'), 'NO SE GUARDÓ: ' + r.msg, 'err'); return; }
